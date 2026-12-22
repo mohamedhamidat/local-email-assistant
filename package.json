@@ -11,8 +11,12 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
+    "@types/chrome": "^0.0.246",
     "typescript": "^5.0.0",
-    "vite": "^5.0.0",
-    "@types/chrome": "^0.0.246"
+    "vite": "^5.0.0"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.2",
+    "marked": "^18.4.4"
   }
 }

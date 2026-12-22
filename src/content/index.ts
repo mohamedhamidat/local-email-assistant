@@ -1,20 +1,21 @@
 import type { Email } from "../types/email";
 import { getEmailProvider } from "./providers";
-
+import { marked } from "marked";
+import DOMPurify from "dompurify";
 
 const PANEL_ID = "local-email-assistant-panel";
 const FLOAT_ID = "local-email-assistant-float";
 
-interface GenerateReplyResponse {
+interface GenerateResponse {
   success: boolean;
-  reply?: string;
+  result?: string;
   error?: string;
 }
 
 let currentReply = "";
 
 async function generateReply(email: Email): Promise<string> {
-  const result: GenerateReplyResponse =
+  const result: GenerateResponse =
     await chrome.runtime.sendMessage({
       type: "GENERATE_REPLY",
       email
@@ -24,11 +25,29 @@ async function generateReply(email: Email): Promise<string> {
     throw new Error(result?.error ?? "Failed to generate reply");
   }
 
-  if (!result.reply?.trim()) {
+  if (!result.result?.trim()) {
     throw new Error("The model returned an empty response");
   }
 
-  return result.reply.trim();
+  return result.result.trim();
+}
+
+async function generateSummary(email: Email): Promise<string> {
+  const result: GenerateResponse =
+    await chrome.runtime.sendMessage({
+      type: "SUMMARISE_CONVERSATION",
+      email
+    });
+
+  if (!result?.success) {
+    throw new Error(result?.error ?? "Failed to summarise conversation");
+  }
+
+  if (!result.result?.trim()) {
+    throw new Error("The model returned an empty summary");
+  }
+
+  return result.result.trim();
 }
 
 function extractEmail(): Email {
@@ -168,7 +187,7 @@ function createPanel(): HTMLElement {
 }
 
 function renderPanel(
-  view: "menu" | "loading" | "reply" | "error",
+  view: "menu" | "loading" | "reply" | "error" | "summary",
   message = ""
 ): void {
   const panel = createPanel();
@@ -197,10 +216,30 @@ function renderPanel(
 
     action.addEventListener("click", handleGenerateReply);
     content.appendChild(action);
+
+    const summaryAction = document.createElement("button");
+    summaryAction.textContent = "▤  Summarise conversation  ›";
+
+    Object.assign(summaryAction.style, {
+      width: "100%",
+      padding: "14px",
+      marginTop: "8px",
+      border: "1px solid #dadce0",
+      borderRadius: "9px",
+      background: "#ffffff",
+      color: "#202124",
+      fontSize: "14px",
+      fontWeight: "600",
+      textAlign: "left",
+      cursor: "pointer"
+    });
+
+    summaryAction.addEventListener("click", handleGenerateSummary);
+    content.appendChild(summaryAction);
   }
 
   if (view === "loading") {
-    content.textContent = "Generating your suggested response...";
+    content.textContent = message || "Generating your suggested response...";
     content.style.fontSize = "13px";
     content.style.color = "#5f6368";
   }
@@ -278,13 +317,70 @@ function renderPanel(
     content.append(label, reply, footer);
   }
 
+  if (view === "summary") {
+    const label = document.createElement("div");
+    label.textContent = "Conversation summary";
+    label.style.fontWeight = "600";
+    label.style.fontSize = "13px";
+    label.style.marginBottom = "12px";
+
+    const summary = document.createElement("div");
+    summary.innerHTML = DOMPurify.sanitize(
+      marked.parse(message) as string
+    );
+
+    Object.assign(summary.style, {
+      fontSize: "13px",
+      lineHeight: "1.45",
+      maxHeight: "300px",
+      overflowY: "auto"
+    });
+
+    summary.querySelectorAll("h1, h2, h3, h4, p, ul, ol").forEach(element => {
+      Object.assign((element as HTMLElement).style, {
+        marginTop: "5px",
+        marginBottom: "5px"
+      });
+    });
+
+    summary.querySelectorAll("li").forEach(element => {
+      (element as HTMLElement).style.marginBottom = "2px";
+    });
+
+    const copyButton = document.createElement("button");
+    copyButton.textContent = "▢  Copy";
+
+    Object.assign(copyButton.style, {
+      marginTop: "16px",
+      padding: "9px 14px",
+      border: "none",
+      borderRadius: "7px",
+      background: "#2563eb",
+      color: "#ffffff",
+      fontWeight: "600",
+      cursor: "pointer"
+    });
+
+    copyButton.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(message);
+        copyButton.textContent = "✓ Copied";
+      } catch (error) {
+        console.error("Copy failed:", error);
+        copyButton.textContent = "Copy failed";
+      }
+    });
+
+    content.append(label, summary, copyButton);
+  }
+
   panel.appendChild(content);
 }
 
 async function handleGenerateReply(): Promise<void> {
   const email = extractEmail();
 
-  if (!email.subject && !email.body) {
+  if (!email.messages.length) {
     renderPanel("error", "Please open an email first.");
     return;
   }
@@ -301,6 +397,29 @@ async function handleGenerateReply(): Promise<void> {
     renderPanel(
       "error",
       error instanceof Error ? error.message : "Unable to generate reply."
+    );
+  }
+}
+
+async function handleGenerateSummary(): Promise<void> {
+  const email = extractEmail();
+
+  if (!email.messages.length) {
+    renderPanel("error", "Please open an email first.");
+    return;
+  }
+
+  renderPanel("loading", "Summarising your conversation...");
+
+  try {
+    const summary = await generateSummary(email);
+    renderPanel("summary", summary);
+  } catch (error) {
+    console.error("Email Assistant summary error:", error);
+
+    renderPanel(
+      "error",
+      error instanceof Error ? error.message : "Unable to summarise conversation."
     );
   }
 }

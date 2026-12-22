@@ -1,6 +1,6 @@
-import type { Email } from "../../types/email";
-import type { EmailProvider } from "./provider";
 
+import type { Email, EmailMessage } from "../../types/email";
+import type { EmailProvider } from "./provider";
 
 export const gmailProvider: EmailProvider = {
   matches(): boolean {
@@ -12,19 +12,28 @@ export const gmailProvider: EmailProvider = {
       document.querySelector<HTMLElement>("h2.hP")
         ?.innerText.trim() ?? "";
 
-    const senderElement =
-      document.querySelector<HTMLElement>(".gD");
+    const messageElements =
+      document.querySelectorAll<HTMLElement>(".adn");
 
-    const messages =
-      document.querySelectorAll<HTMLElement>(".a3s");
+    const messages: EmailMessage[] = Array.from(messageElements)
+      .map(element => {
+        const senderElement =
+          element.querySelector<HTMLElement>(".gD");
 
-    const latestMessage = messages[messages.length - 1];
+        const bodyElement =
+          element.querySelector<HTMLElement>(".a3s");
+
+        return {
+          senderName: senderElement?.getAttribute("name") ?? "",
+          senderEmail: senderElement?.getAttribute("email") ?? "",
+          body: bodyElement?.innerText.trim() ?? ""
+        };
+      })
+      .filter(message => message.body.length > 0);
 
     return {
       subject,
-      senderName: senderElement?.getAttribute("name") ?? "",
-      senderEmail: senderElement?.getAttribute("email") ?? "",
-      body: latestMessage?.innerText.trim() ?? ""
+      messages
     };
   }
 };
