@@ -173,4 +173,5 @@ You can change the model by updating the `model` value.
 
 ## License
 
-MIT
+This project is licensed under the MIT License.
+See the [LICENSE](LICENSE) file for details.
