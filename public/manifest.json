@@ -1,0 +1,26 @@
+
+{
+  "manifest_version": 3,
+  "name": "Local Email Assistant",
+  "version": "0.1.0",
+  "description": "Suggest email replies using a local Qwen LLM through Ollama",
+  "host_permissions": [
+    "https://mail.google.com/*",
+    "http://localhost:11434/*"
+  ],
+  "background": {
+  "service_worker": "background.js",
+  "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://mail.google.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "local-email-assistant",
+  "version": "0.0.1",
+  "description": "A Chrome extension that suggests email replies using a local Qwen LLM through Ollama",
+  "main": "src/index.ts",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "vite": "^5.0.0",
+    "@types/chrome": "^0.0.246"
+  }
+}
