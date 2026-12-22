@@ -1,13 +1,10 @@
+import { gmailProvider } from "./providers/gmail";
+import type { Email } from "../types/email";
+
+
 
 const PANEL_ID = "local-email-assistant-panel";
 const FLOAT_ID = "local-email-assistant-float";
-
-interface Email {
-  subject: string;
-  senderName: string;
-  senderEmail: string;
-  body: string;
-}
 
 interface GenerateReplyResponse {
   success: boolean;
@@ -36,24 +33,11 @@ async function generateReply(email: Email): Promise<string> {
 }
 
 function extractEmail(): Email {
-  const subject =
-    document.querySelector<HTMLElement>("h2.hP")
-      ?.innerText.trim() ?? "";
+  if (!gmailProvider.matches()) {
+    throw new Error("Unsupported email provider");
+  }
 
-  const senderElement =
-    document.querySelector<HTMLElement>(".gD");
-
-  const messages =
-    document.querySelectorAll<HTMLElement>(".a3s");
-
-  const latestMessage = messages[messages.length - 1];
-
-  return {
-    subject,
-    senderName: senderElement?.getAttribute("name") ?? "",
-    senderEmail: senderElement?.getAttribute("email") ?? "",
-    body: latestMessage?.innerText.trim() ?? ""
-  };
+  return gmailProvider.extractEmail();
 }
 
 function showFloatingIcon(): void {
