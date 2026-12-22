@@ -1,6 +1,6 @@
 
-const BUTTON_ID = "local-email-assistant-button";
 const PANEL_ID = "local-email-assistant-panel";
+const FLOAT_ID = "local-email-assistant-float";
 
 interface Email {
   subject: string;
@@ -15,72 +15,8 @@ interface GenerateReplyResponse {
   error?: string;
 }
 
-// Extract the currently opened email.
-function extractEmail(): Email {
-  const subject =
-    document.querySelector<HTMLElement>("h2.hP")
-      ?.innerText.trim() ?? "";
+let currentReply = "";
 
-  const senderElement =
-    document.querySelector<HTMLElement>(".gD");
-
-  const senderName =
-    senderElement?.getAttribute("name") ?? "";
-
-  const senderEmail =
-    senderElement?.getAttribute("email") ?? "";
-
-  const messages =
-    document.querySelectorAll<HTMLElement>(".a3s");
-
-  const latestMessage = messages[messages.length - 1];
-
-  const body = latestMessage?.innerText.trim() ?? "";
-
-  return {
-    subject,
-    senderName,
-    senderEmail,
-    body
-  };
-}
-
-// Create the response panel.
-function createPanel(): HTMLElement {
-  let panel = document.getElementById(PANEL_ID);
-
-  if (panel) {
-    return panel;
-  }
-
-  panel = document.createElement("pre");
-  panel.id = PANEL_ID;
-
-  Object.assign(panel.style, {
-    position: "fixed",
-    bottom: "80px",
-    right: "24px",
-    width: "400px",
-    maxHeight: "400px",
-    overflow: "auto",
-    background: "#ffffff",
-    color: "#222222",
-    padding: "16px",
-    border: "1px solid #ddd",
-    borderRadius: "8px",
-    boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-    zIndex: "999999",
-    whiteSpace: "pre-wrap",
-    fontSize: "13px",
-    fontFamily: "Arial, sans-serif"
-  });
-
-  document.body.appendChild(panel);
-
-  return panel;
-}
-
-// Generate a reply through the background service worker.
 async function generateReply(email: Email): Promise<string> {
   const result: GenerateReplyResponse =
     await chrome.runtime.sendMessage({
@@ -92,76 +28,299 @@ async function generateReply(email: Email): Promise<string> {
     throw new Error(result?.error ?? "Failed to generate reply");
   }
 
-  if (!result.reply) {
+  if (!result.reply?.trim()) {
     throw new Error("The model returned an empty response");
   }
 
-  return result.reply;
+  return result.reply.trim();
 }
 
-// Create the assistant button.
-function createAssistantButton(): void {
-  if (document.getElementById(BUTTON_ID)) {
+function extractEmail(): Email {
+  const subject =
+    document.querySelector<HTMLElement>("h2.hP")
+      ?.innerText.trim() ?? "";
+
+  const senderElement =
+    document.querySelector<HTMLElement>(".gD");
+
+  const messages =
+    document.querySelectorAll<HTMLElement>(".a3s");
+
+  const latestMessage = messages[messages.length - 1];
+
+  return {
+    subject,
+    senderName: senderElement?.getAttribute("name") ?? "",
+    senderEmail: senderElement?.getAttribute("email") ?? "",
+    body: latestMessage?.innerText.trim() ?? ""
+  };
+}
+
+function showFloatingIcon(): void {
+  const existing = document.getElementById(FLOAT_ID);
+  if (existing) {
+    (existing as HTMLElement).style.display = "flex";
     return;
   }
 
   const button = document.createElement("button");
-
-  button.id = BUTTON_ID;
-  button.textContent = "AI Suggest Reply";
+  button.id = FLOAT_ID;
+  button.textContent = "✦";
+  button.title = "Suggest an email response";
+  button.setAttribute("aria-label", "Suggest an email response");
 
   Object.assign(button.style, {
     position: "fixed",
     bottom: "24px",
     right: "24px",
-    zIndex: "999999",
-    padding: "12px 18px",
-    backgroundColor: "#2563eb",
-    color: "#ffffff",
+    width: "54px",
+    height: "54px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
     border: "none",
-    borderRadius: "8px",
-    fontSize: "14px",
-    fontWeight: "600",
+    borderRadius: "50%",
+    background: "#2563eb",
+    color: "#ffffff",
+    fontSize: "26px",
     cursor: "pointer",
-    boxShadow: "0 2px 8px rgba(0,0,0,0.2)"
+    zIndex: "999999",
+    boxShadow: "0 3px 12px rgba(0,0,0,0.25)"
   });
 
-  button.addEventListener("click", async () => {
-    const email = extractEmail();
-    const panel = createPanel();
-
-    // Validate extracted email.
-    if (!email.subject && !email.body) {
-      panel.textContent = "Please open an email first.";
-      return;
-    }
-
-    button.disabled = true;
-    button.textContent = "Generating...";
-
-    panel.textContent = "Generating your suggested reply...";
-
-    try {
-      const reply = await generateReply(email);
-
-      panel.textContent = reply;
-    } catch (error) {
-      console.error("Email Assistant error:", error);
-
-      panel.textContent =
-        error instanceof Error
-          ? `Error: ${error.message}`
-          : "Unable to generate reply.";
-    } finally {
-      button.disabled = false;
-      button.textContent = "AI Suggest Reply";
-    }
+  button.addEventListener("click", () => {
+    button.style.display = "none";
+    renderPanel("menu");
   });
 
   document.body.appendChild(button);
 }
 
-// Initialise extension.
-createAssistantButton();
+function closePanel(): void {
+  document.getElementById(PANEL_ID)?.remove();
+  currentReply = "";
+  showFloatingIcon();
+}
+
+function minimisePanel(): void {
+  document.getElementById(PANEL_ID)?.remove();
+  showFloatingIcon();
+}
+
+function createHeader(
+  panel: HTMLElement,
+  titleText = "Email Assistant"
+): HTMLElement {
+  const header = document.createElement("div");
+
+  Object.assign(header.style, {
+    display: "flex",
+    alignItems: "center",
+    padding: "14px",
+    gap: "10px",
+    background: "#202938",
+    color: "#ffffff"
+  });
+
+  const title = document.createElement("div");
+  title.textContent = `✦ ${titleText}`;
+  title.style.flex = "1";
+  title.style.fontWeight = "600";
+
+  function headerButton(label: string, action: () => void) {
+    const button = document.createElement("button");
+    button.textContent = label;
+
+    Object.assign(button.style, {
+      width: "30px",
+      height: "30px",
+      border: "none",
+      borderRadius: "6px",
+      background: "#334155",
+      color: "#ffffff",
+      fontSize: "18px",
+      cursor: "pointer"
+    });
+
+    button.addEventListener("click", action);
+    return button;
+  }
+
+  header.append(
+    title,
+    headerButton("−", minimisePanel),
+    headerButton("×", closePanel)
+  );
+
+  return header;
+}
+
+function createPanel(): HTMLElement {
+  const existing = document.getElementById(PANEL_ID);
+  existing?.remove();
+
+  const panel = document.createElement("div");
+  panel.id = PANEL_ID;
+
+  Object.assign(panel.style, {
+    position: "fixed",
+    bottom: "24px",
+    right: "24px",
+    width: "380px",
+    maxWidth: "calc(100vw - 32px)",
+    maxHeight: "calc(100vh - 48px)",
+    overflowY: "auto",
+    background: "#ffffff",
+    color: "#202124",
+    border: "1px solid #dadce0",
+    borderRadius: "12px",
+    boxShadow: "0 4px 20px rgba(0,0,0,0.2)",
+    zIndex: "999999",
+    fontFamily: "Arial, sans-serif"
+  });
+
+  document.body.appendChild(panel);
+  return panel;
+}
+
+function renderPanel(
+  view: "menu" | "loading" | "reply" | "error",
+  message = ""
+): void {
+  const panel = createPanel();
+
+  panel.appendChild(createHeader(panel));
+
+  const content = document.createElement("div");
+  content.style.padding = "16px";
+
+  if (view === "menu") {
+    const action = document.createElement("button");
+    action.textContent = "✦  Suggest a response  ›";
+
+    Object.assign(action.style, {
+      width: "100%",
+      padding: "14px",
+      border: "1px solid #dadce0",
+      borderRadius: "9px",
+      background: "#f8f9fa",
+      color: "#202124",
+      fontSize: "14px",
+      fontWeight: "600",
+      textAlign: "left",
+      cursor: "pointer"
+    });
+
+    action.addEventListener("click", handleGenerateReply);
+    content.appendChild(action);
+  }
+
+  if (view === "loading") {
+    content.textContent = "Generating your suggested response...";
+    content.style.fontSize = "13px";
+    content.style.color = "#5f6368";
+  }
+
+  if (view === "error") {
+    content.textContent = message;
+    content.style.color = "#b3261e";
+    content.style.fontSize = "13px";
+  }
+
+  if (view === "reply") {
+    const label = document.createElement("div");
+    label.textContent = "Suggested response";
+    label.style.fontWeight = "600";
+    label.style.fontSize = "13px";
+    label.style.marginBottom = "12px";
+
+    const reply = document.createElement("div");
+    reply.textContent = message;
+
+    Object.assign(reply.style, {
+      fontSize: "13px",
+      lineHeight: "1.6",
+      whiteSpace: "pre-wrap",
+      maxHeight: "300px",
+      overflowY: "auto"
+    });
+
+    const footer = document.createElement("div");
+
+    Object.assign(footer.style, {
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      borderTop: "1px solid #e5e7eb",
+      marginTop: "16px",
+      paddingTop: "12px"
+    });
+
+    const info = document.createElement("span");
+    info.textContent = "Generated locally";
+    info.style.fontSize = "11px";
+    info.style.color = "#6b7280";
+
+    const copyButton = document.createElement("button");
+    copyButton.textContent = "▢  Copy";
+
+    Object.assign(copyButton.style, {
+      padding: "9px 14px",
+      border: "none",
+      borderRadius: "7px",
+      background: "#2563eb",
+      color: "#ffffff",
+      fontWeight: "600",
+      cursor: "pointer"
+    });
+
+    copyButton.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(currentReply);
+        copyButton.textContent = "✓ Copied";
+
+        setTimeout(() => {
+          if (copyButton.isConnected) {
+            copyButton.textContent = "▢  Copy";
+          }
+        }, 2000);
+      } catch (error) {
+        console.error("Copy failed:", error);
+        copyButton.textContent = "Copy failed";
+      }
+    });
+
+    footer.append(info, copyButton);
+    content.append(label, reply, footer);
+  }
+
+  panel.appendChild(content);
+}
+
+async function handleGenerateReply(): Promise<void> {
+  const email = extractEmail();
+
+  if (!email.subject && !email.body) {
+    renderPanel("error", "Please open an email first.");
+    return;
+  }
+
+  renderPanel("loading");
+
+  try {
+    const reply = await generateReply(email);
+    currentReply = reply;
+    renderPanel("reply", reply);
+  } catch (error) {
+    console.error("Email Assistant error:", error);
+
+    renderPanel(
+      "error",
+      error instanceof Error ? error.message : "Unable to generate reply."
+    );
+  }
+}
+
+showFloatingIcon();
 
 console.log("Local Email Assistant loaded");
