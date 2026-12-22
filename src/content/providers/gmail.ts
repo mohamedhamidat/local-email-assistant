@@ -1,6 +1,8 @@
 import type { Email } from "../../types/email";
+import type { EmailProvider } from "./provider";
 
-export const gmailProvider = {
+
+export const gmailProvider: EmailProvider = {
   matches(): boolean {
     return window.location.hostname === "mail.google.com";
   },

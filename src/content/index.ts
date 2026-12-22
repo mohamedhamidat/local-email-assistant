@@ -1,6 +1,5 @@
-import { gmailProvider } from "./providers/gmail";
 import type { Email } from "../types/email";
-
+import { getEmailProvider } from "./providers";
 
 
 const PANEL_ID = "local-email-assistant-panel";
@@ -33,11 +32,12 @@ async function generateReply(email: Email): Promise<string> {
 }
 
 function extractEmail(): Email {
-  if (!gmailProvider.matches()) {
+  const provider = getEmailProvider();
+  if (!provider.matches()) {
     throw new Error("Unsupported email provider");
   }
 
-  return gmailProvider.extractEmail();
+  return provider.extractEmail();
 }
 
 function showFloatingIcon(): void {
