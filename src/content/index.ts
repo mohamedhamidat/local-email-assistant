@@ -12,6 +12,11 @@ interface GenerateResponse {
   error?: string;
 }
 
+interface CachedSummary {
+  fingerprint: string;
+  summary: string;
+}
+
 let currentReply = "";
 
 async function generateReply(email: Email): Promise<string> {
@@ -48,6 +53,52 @@ async function generateSummary(email: Email): Promise<string> {
   }
 
   return result.result.trim();
+}
+
+
+async function getEmailFingerprint(email: Email): Promise<string> {
+  const content = JSON.stringify({
+    subject: email.subject,
+    messages: email.messages
+  });
+
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(content)
+  );
+
+  return Array.from(new Uint8Array(digest))
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function getCachedSummary(email: Email): Promise<string | null> {
+  const key = `summary:${email.conversationId}`;
+  const fingerprint = await getEmailFingerprint(email);
+
+  const stored = await chrome.storage.local.get(key);
+  const cached = stored[key] as CachedSummary | undefined;
+
+  if (!cached || cached.fingerprint !== fingerprint) {
+    return null;
+  }
+
+  return cached.summary;
+}
+
+async function saveCachedSummary(
+  email: Email,
+  summary: string
+): Promise<void> {
+  const key = `summary:${email.conversationId}`;
+  const fingerprint = await getEmailFingerprint(email);
+
+  await chrome.storage.local.set({
+    [key]: {
+      fingerprint,
+      summary
+    } satisfies CachedSummary
+  });
 }
 
 function extractEmail(): Email {
@@ -409,17 +460,35 @@ async function handleGenerateSummary(): Promise<void> {
     return;
   }
 
-  renderPanel("loading", "Summarising your conversation...");
+  renderPanel("loading", "Checking conversation summary...");
 
   try {
+    // Check local cache first.
+    const cachedSummary = await getCachedSummary(email);
+
+    if (cachedSummary) {
+      console.log("Using cached conversation summary");
+      renderPanel("summary", cachedSummary);
+      return;
+    }
+
+    // Generate a new summary if no valid cache exists.
+    renderPanel("loading", "Summarising your conversation...");
+
     const summary = await generateSummary(email);
+
+    // Save the summary locally.
+    await saveCachedSummary(email, summary);
+
     renderPanel("summary", summary);
   } catch (error) {
     console.error("Email Assistant summary error:", error);
 
     renderPanel(
       "error",
-      error instanceof Error ? error.message : "Unable to summarise conversation."
+      error instanceof Error
+        ? error.message
+        : "Unable to summarise conversation."
     );
   }
 }

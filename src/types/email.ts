@@ -1,10 +1,11 @@
 export interface EmailMessage {
-  senderName: string;
-  senderEmail: string;
-  body: string;
+    senderName: string;
+    senderEmail: string;
+    body: string;
 }
 
 export interface Email {
-  subject: string;
-  messages: EmailMessage[];
+    conversationId: string;
+    subject: string;
+    messages: EmailMessage[];
 }

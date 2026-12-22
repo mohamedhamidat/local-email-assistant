@@ -12,6 +12,13 @@ export const gmailProvider: EmailProvider = {
       document.querySelector<HTMLElement>("h2.hP")
         ?.innerText.trim() ?? "";
 
+    // Gmail thread ID is available in the URL hash.
+const conversationId =
+  window.location.hash
+    .split("/")
+    .filter(Boolean)
+    .pop()
+    ?.split("?")[0] ?? "";
     const messageElements =
       document.querySelectorAll<HTMLElement>(".adn");
 
@@ -32,6 +39,7 @@ export const gmailProvider: EmailProvider = {
       .filter(message => message.body.length > 0);
 
     return {
+      conversationId: conversationId || `${subject}:${messages[0]?.senderEmail ?? ""}`,
       subject,
       messages
     };
